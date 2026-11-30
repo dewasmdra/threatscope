@@ -8,6 +8,11 @@ import NewsList from "@/components/NewsList";
 
 export const revalidate = 900;
 
+// Regenerating this page waits on the AI executive summaries (up to 45s, see lib/news-ai.ts).
+// Under a short platform default the regeneration is killed and the stale template-only page is
+// served indefinitely, so raise the cap the same way the report routes do.
+export const maxDuration = 60;
+
 export const metadata: Metadata = {
   title: "Intel News",
   description: "Security headlines aggregated from leading independent security newsrooms.",
