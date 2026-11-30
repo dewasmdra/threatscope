@@ -118,37 +118,56 @@ export function nvdStamp(d: Date) {
   return `${d.toISOString().slice(0, 19)}.000`;
 }
 
+/** Statuses NVD returns when it is shedding load or rate limiting — worth one more try. */
+const RETRYABLE = new Set([403, 429, 500, 502, 503, 504]);
+
 async function nvdPage(
   start: Date,
   end: Date,
   startIndex: number,
   resultsPerPage: number,
+  deadline = Infinity,
 ): Promise<NvdResponse | null> {
   const url =
     `${ENDPOINT}?pubStartDate=${encodeURIComponent(nvdStamp(start))}` +
     `&pubEndDate=${encodeURIComponent(nvdStamp(end))}` +
     `&resultsPerPage=${resultsPerPage}&startIndex=${startIndex}`;
 
-  return throttled(async () => {
-    try {
-      const res = await fetch(url, {
-        headers: {
-          "User-Agent": "cyber-trend-dashboard/1.0",
-          Accept: "application/json",
-          ...(API_KEY ? { apiKey: API_KEY } : {}),
-        },
-        // Pages run to several MB, past the data cache ceiling — the aggregate is cached instead.
-        cache: "no-store",
-        // A page runs to several MB and a stalled one must not eat the whole function budget:
-        // this has to stay comfortably below WALK_BUDGET_MS so the walk can degrade instead.
-        signal: AbortSignal.timeout(25_000),
-      });
-      if (!res.ok) return null;
-      return (await res.json()) as NvdResponse;
-    } catch {
-      return null;
-    }
-  });
+  const attempt = () =>
+    throttled(async (): Promise<{ data: NvdResponse | null; retry: boolean }> => {
+      try {
+        const res = await fetch(url, {
+          headers: {
+            "User-Agent": "cyber-trend-dashboard/1.0",
+            Accept: "application/json",
+            ...(API_KEY ? { apiKey: API_KEY } : {}),
+          },
+          // Pages run to several MB, past the data cache ceiling — the aggregate is cached instead.
+          cache: "no-store",
+          // A page runs to several MB and a stalled one must not eat the whole function budget:
+          // this has to stay comfortably below WALK_BUDGET_MS so the walk can degrade instead.
+          signal: AbortSignal.timeout(25_000),
+        });
+        if (!res.ok) {
+          console.warn(`NVD page ${startIndex} failed: HTTP ${res.status}`);
+          return { data: null, retry: RETRYABLE.has(res.status) };
+        }
+        return { data: (await res.json()) as NvdResponse, retry: false };
+      } catch (err) {
+        const timedOut = err instanceof Error && err.name === "TimeoutError";
+        console.warn(`NVD page ${startIndex} failed: ${err instanceof Error ? err.message : err}`);
+        // A timeout has already spent most of the budget; anything else failed fast.
+        return { data: null, retry: !timedOut };
+      }
+    });
+
+  const began = Date.now();
+  const first = await attempt();
+  if (first.data || !first.retry) return first.data;
+  // NVD sheds load in short bursts, so one spaced retry usually lands. Only take it when a
+  // second attempt, as slow as the first plus the throttle gap, still fits before the deadline.
+  if (Date.now() + (Date.now() - began) + MIN_GAP_MS > deadline) return null;
+  return (await attempt()).data;
 }
 
 export interface CveWindow {
@@ -203,7 +222,7 @@ function dayKeys(start: Date, end: Date) {
  */
 async function walkWindow(start: Date, end: Date, latestN: number): Promise<CveWindow> {
   const deadline = Date.now() + WALK_BUDGET_MS;
-  const first = await nvdPage(start, end, 0, MAX_PAGE);
+  const first = await nvdPage(start, end, 0, MAX_PAGE, deadline);
   if (!first) return emptyWindow(start, end);
 
   const total = first.totalResults ?? 0;
@@ -241,7 +260,7 @@ async function walkWindow(start: Date, end: Date, latestN: number): Promise<CveW
       complete = false;
       break;
     }
-    const page = await nvdPage(start, end, index, MAX_PAGE);
+    const page = await nvdPage(start, end, index, MAX_PAGE, deadline);
     if (!page) {
       complete = false;
       break;
