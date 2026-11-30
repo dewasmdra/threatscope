@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getNews } from "@/lib/sources/news";
 import { getKev } from "@/lib/sources/kev";
-import { newsToTextAll } from "@/lib/news-summary";
+import { buildDailySummaries } from "@/lib/news-ai";
 import { NewsSummary } from "@/components/news-summary";
 import { SectionHeading, SourceStatus } from "@/components/ui";
 import NewsList from "@/components/NewsList";
@@ -17,7 +17,7 @@ export default async function NewsPage() {
   // The summary needs every story from today and yesterday, not just the 40 the list shows.
   const [res, kev] = await Promise.all([getNews(200), getKev()]);
   const stories = res.data.slice(0, 40);
-  const summaries = newsToTextAll({
+  const summaries = await buildDailySummaries({
     news: res.data,
     feeds: res.feeds,
     kev: kev.ok ? kev.data.items : null,

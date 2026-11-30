@@ -66,6 +66,8 @@ interface Copy {
   kevMore: (n: string) => string;
   kevNone: string;
   kevError: string;
+  hExec: string;
+  execByline: (engine: string) => string;
   hNote: string;
   note: string;
   noteFeedsDown: (names: string) => string;
@@ -93,6 +95,9 @@ const COPY: Record<SummaryLocale, Copy> = {
     kevMore: (n) => `- Dan ${n} entri lain.`,
     kevNone: "- CISA tidak menambahkan entri baru ke katalog KEV pada tanggal ini.",
     kevError: "- Katalog CISA KEV tidak dapat dihubungi saat ringkasan ini disusun.",
+    hExec: "Ringkasan Eksekutif",
+    execByline: (engine) =>
+      `(Disusun dengan AI - ${engine} - dari berita di bawah. Periksa kembali ke tautan sumber sebelum dikutip.)`,
     hNote: "Catatan",
     note: "Ringkasan disusun otomatis dari judul dan cuplikan feed RSS; pengelompokan topik berdasarkan kata kunci. Buka tautan sumber untuk detail lengkap.",
     noteFeedsDown: (names) => `Feed berikut tidak dapat dihubungi dan tidak tercakup: ${names}.`,
@@ -118,6 +123,9 @@ const COPY: Record<SummaryLocale, Copy> = {
     kevMore: (n) => `- Plus ${n} more entries.`,
     kevNone: "- CISA added no new entries to the KEV catalog on this date.",
     kevError: "- The CISA KEV catalog was unreachable when this summary was built.",
+    hExec: "Executive Summary",
+    execByline: (engine) =>
+      `(Written with AI - ${engine} - from the stories below. Check the source links before quoting.)`,
     hNote: "Note",
     note: "Built automatically from RSS titles and excerpts; topics are grouped by keyword. Follow the source links for full details.",
     noteFeedsDown: (names) => `These feeds were unreachable and are not covered: ${names}.`,
@@ -177,14 +185,38 @@ export interface NewsSummaryInput {
   kev: KevItem[] | null;
 }
 
-export function newsToText(input: NewsSummaryInput, key: string, locale: SummaryLocale): string {
-  const c = COPY[locale];
-  const stories = input.news
+/** Stories published on calendar day `key` (in SUMMARY_TIMEZONE), newest first. */
+export function storiesOn(news: NewsItem[], key: string) {
+  return news
     .filter((n) => {
       const t = new Date(n.pubDate);
       return !Number.isNaN(t.getTime()) && dayKey(t) === key;
     })
     .sort((a, b) => +new Date(b.pubDate) - +new Date(a.pubDate));
+}
+
+/** An AI-written executive summary to place above the digest, and the engine that wrote it. */
+export interface ExecutiveSection {
+  text: string;
+  engine: string;
+}
+
+/** One day's summary in both languages, as handed to the client component. */
+export interface DailySummary {
+  date: string;
+  text: Record<SummaryLocale, string>;
+  /** "Gemini gemini-3.8-flash" when the AI section is present in that language, else null. */
+  engine: Record<SummaryLocale, string | null>;
+}
+
+export function newsToText(
+  input: NewsSummaryInput,
+  key: string,
+  locale: SummaryLocale,
+  executive?: ExecutiveSection | null,
+): string {
+  const c = COPY[locale];
+  const stories = storiesOn(input.news, key);
 
   const groups = new Map<Topic, NewsItem[]>();
   for (const s of stories) {
@@ -209,6 +241,9 @@ export function newsToText(input: NewsSummaryInput, key: string, locale: Summary
 
   // Sections are numbered as they are emitted, so an empty topic never leaves a gap.
   let n = 0;
+  if (executive) {
+    out.push("", `${++n}. ${c.hExec}`, "", executive.text, "", c.execByline(executive.engine));
+  }
   for (const t of present) {
     const items = groups.get(t)!;
     out.push("", `${++n}. ${c.topics[t]}`, "");
@@ -236,16 +271,4 @@ export function newsToText(input: NewsSummaryInput, key: string, locale: Summary
   if (down.length) out.push(`- ${c.noteFeedsDown(down.join(", "))}`);
 
   return finish(out);
-}
-
-/** Every day × language variant, keyed for the client toggle. */
-export function newsToTextAll(
-  input: NewsSummaryInput,
-  now = new Date(),
-): Record<SummaryDay, { date: string; text: Record<SummaryLocale, string> }> {
-  const build = (day: SummaryDay) => {
-    const key = resolveDay(day, now);
-    return { date: key, text: { id: newsToText(input, key, "id"), en: newsToText(input, key, "en") } };
-  };
-  return { today: build("today"), yesterday: build("yesterday") };
 }

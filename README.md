@@ -46,6 +46,26 @@ Optional, free, and worth setting. NVD allows 5 requests / 30s anonymously and 5
 key. Requests are serialised and throttled in `lib/sources/nvd.ts`, so the key mostly buys
 latency: a full month walk (7 pages) takes ~2 minutes without one and seconds with it.
 
+### AI executive summary (optional)
+
+The daily summary on `/news` always includes the keyword-grouped digest. With an AI key it also
+opens with an executive summary written from that digest. Set in `.env.local` (and in the Vercel
+project's environment variables):
+
+| Variable | Purpose |
+| --- | --- |
+| `AI_PROVIDER` | `gemini`, `anthropic` or `openai-compatible`. Unset: the first provider whose settings are complete. |
+| `AI_MODEL` | Model override. Defaults: `gemini-3.8-flash`, `claude-opus-5-5`. Required for `openai-compatible`. |
+| `GEMINI_API_KEY` | From [Google AI Studio](https://aistudio.google.com/apikey). |
+| `ANTHROPIC_API_KEY` | From the [Claude Console](https://platform.claude.com). |
+| `AI_BASE_URL`, `AI_API_KEY` | For `openai-compatible`: any gateway that speaks the OpenAI chat-completions format, e.g. `https://ai.helipod.io/v1`. |
+
+Providers live in `lib/ai/providers.ts`; adding one is a single entry there. Summaries are cached
+per day and language (today: 6 hours, earlier days: 7 days), so a day costs a handful of calls.
+If a model is overloaded the provider's fallback model is tried, and if AI fails entirely the page
+shows the digest alone. No model is called during `next build`; the first ISR revalidation after a
+deploy adds the AI section.
+
 ## Monthly reports
 
 `/report/YYYY-MM` recomputes its figures from source for the calendar month requested, so the

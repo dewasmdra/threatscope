@@ -4,7 +4,7 @@ import { useState } from "react";
 import { SectionHeading } from "@/components/ui";
 import { useCopyText } from "@/components/use-copy-text";
 import type { SummaryLocale } from "@/lib/report-summary";
-import type { SummaryDay } from "@/lib/news-summary";
+import type { DailySummary, SummaryDay } from "@/lib/news-summary";
 
 const BTN =
   "rounded-xl border border-edge px-4 py-2 text-sm text-ink transition hover:border-neon/50 hover:text-neon";
@@ -28,6 +28,8 @@ const LABELS: Record<
     area: string;
     hint: string;
     error: string;
+    engineAi: (engine: string) => string;
+    engineNone: string;
   }
 > = {
   id: {
@@ -41,6 +43,8 @@ const LABELS: Record<
     failed: "Gagal menyalin",
     area: "Ringkasan berita harian",
     hint: "Teks biasa tanpa markdown, siap ditempel ke Word, email, atau chat. Tanggal mengikuti WIB.",
+    engineAi: (e: string) => `Ringkasan eksekutif oleh AI: ${e}`,
+    engineNone: "Template saja (AI tidak aktif atau sedang gagal)",
     error: "Salin gagal. Pilih teks di atas lalu tekan Ctrl+C.",
   },
   en: {
@@ -54,6 +58,8 @@ const LABELS: Record<
     failed: "Copy failed",
     area: "Daily news summary",
     hint: "Plain text with no markdown, ready to paste into Word, email or chat. Dates follow WIB (UTC+7).",
+    engineAi: (e: string) => `Executive summary by AI: ${e}`,
+    engineNone: "Template only (AI is off or failing)",
     error: "Copy failed. Select the text above and press Ctrl+C.",
   },
 };
@@ -61,7 +67,7 @@ const LABELS: Record<
 export function NewsSummary({
   summaries,
 }: {
-  summaries: Record<SummaryDay, { date: string; text: Record<SummaryLocale, string> }>;
+  summaries: Record<SummaryDay, DailySummary>;
 }) {
   const [day, setDay] = useState<SummaryDay>("today");
   const [lang, setLang] = useState<SummaryLocale>("id");
@@ -69,6 +75,7 @@ export function NewsSummary({
 
   const t = LABELS[lang];
   const text = summaries[day].text[lang];
+  const engine = summaries[day].engine[lang];
   const copyLabel = status === "copied" ? t.copied : status === "error" ? t.failed : t.copy;
 
   return (
@@ -117,6 +124,11 @@ export function NewsSummary({
           ))}
         </div>
       </div>
+
+      <p className="mb-2 flex items-center gap-2 text-xs text-muted">
+        <span className={`h-1.5 w-1.5 rounded-full ${engine ? "bg-lime" : "bg-muted"}`} />
+        {engine ? t.engineAi(engine) : t.engineNone}
+      </p>
 
       <textarea
         ref={ref}
