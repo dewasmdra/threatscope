@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { SectionHeading } from "@/components/ui";
 import type { SummaryLocale } from "@/lib/report-summary";
+import { useCopyText } from "@/components/use-copy-text";
 
 /** The summary exists to be pasted into an Indonesian Word document; flip this if that changes. */
 const DEFAULT_LOCALE: SummaryLocale = "id";
@@ -49,38 +50,10 @@ const LABELS: Record<SummaryLocale, UiLabels> = {
 
 export function ReportSummary({ summaries }: { summaries: Record<SummaryLocale, string> }) {
   const [lang, setLang] = useState<SummaryLocale>(DEFAULT_LOCALE);
-  const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
-  const ref = useRef<HTMLTextAreaElement>(null);
-
-  // Clears the confirmation on its own; the cleanup also covers unmount and a rapid second click.
-  useEffect(() => {
-    if (status === "idle") return;
-    const timer = setTimeout(() => setStatus("idle"), 2000);
-    return () => clearTimeout(timer);
-  }, [status]);
+  const { ref, status, copy: copyText, reset } = useCopyText();
 
   const t = LABELS[lang];
-
-  const copy = async () => {
-    try {
-      // Called straight from the click handler with nothing awaited first, so the transient
-      // user activation clipboard writes require is still intact.
-      if (!navigator.clipboard) throw new Error("clipboard api unavailable");
-      await navigator.clipboard.writeText(summaries[lang]);
-      setStatus("copied");
-    } catch {
-      // No clipboard API means a non-secure context — dev served over a LAN IP, typically.
-      // The textarea is already on the page for reading, so the legacy path is nearly free.
-      const el = ref.current;
-      if (el) {
-        el.focus();
-        el.select();
-        setStatus(document.execCommand("copy") ? "copied" : "error");
-        return;
-      }
-      setStatus("error");
-    }
-  };
+  const copy = () => copyText(summaries[lang]);
 
   const copyLabel = status === "copied" ? t.copied : status === "error" ? t.failed : t.copy;
 
@@ -99,7 +72,7 @@ export function ReportSummary({ summaries }: { summaries: Record<SummaryLocale, 
                   aria-pressed={lang === l}
                   onClick={() => {
                     setLang(l);
-                    setStatus("idle");
+                    reset();
                   }}
                   className={`rounded-xl border px-3 py-2 text-sm transition ${
                     lang === l
