@@ -84,9 +84,9 @@ async function loadInput(): Promise<NewsSummaryInput> {
  * headline would buy a fresh model call. The digest is rebuilt inside, from the same cached feeds.
  * A failure throws so it is not cached; the caller degrades to the template.
  */
-async function generate(providerId: string, model: string, key: string, locale: SummaryLocale) {
+async function generate(endpoint: string, model: string, key: string, locale: SummaryLocale) {
   const provider = activeProvider();
-  if (!provider || provider.id !== providerId || provider.model !== model) {
+  if (!provider || endpointOf(provider) !== endpoint || provider.model !== model) {
     throw new Error("AI provider changed during the request");
   }
   const input = await loadInput();
@@ -102,6 +102,12 @@ async function generate(providerId: string, model: string, key: string, locale: 
   if (!text) throw new Error("empty response");
   return { text, model: res.model };
 }
+
+/**
+ * Part of the cache key. The provider id alone is not enough: two openai-compatible gateways
+ * serving the same model name are different endpoints, and the label carries the gateway host.
+ */
+const endpointOf = (p: { id: string; label: string }) => `${p.id}@${p.label}`;
 
 /** Today's stories keep arriving, so refresh a few times a day... */
 const cachedToday = unstable_cache(generate, ["news-exec-summary-today-v2"], {
@@ -123,7 +129,12 @@ async function executiveFor(
   const provider = activeProvider();
   if (!provider) return null;
   try {
-    const res = await (isToday ? cachedToday : cachedPast)(provider.id, provider.model, key, locale);
+    const res = await (isToday ? cachedToday : cachedPast)(
+      endpointOf(provider),
+      provider.model,
+      key,
+      locale,
+    );
     return res ? { text: res.text, engine: `${provider.label} ${res.model}` } : null;
   } catch (err) {
     console.warn(
