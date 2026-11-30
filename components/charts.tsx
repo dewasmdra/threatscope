@@ -182,22 +182,84 @@ export function SeverityBar({ counts }: { counts: Record<Severity, number> }) {
   );
 }
 
-/** KEV additions per year — magnitude over time, one hue. */
-export function YearBars({ data }: { data: [string, number][] }) {
+/**
+ * KEV additions per year — magnitude over time, one hue.
+ *
+ * Each bar sits in a fixed-height track and is positioned against it. A percentage height on a
+ * bar whose parent is only as tall as its content resolves to zero, which is how this chart once
+ * rendered as bare numbers with no bars at all.
+ *
+ * Only the peak and the latest year carry a printed value; every year shows its value on hover or
+ * keyboard focus, and the full series is in a visually hidden table for screen readers.
+ */
+export function YearBars({
+  data,
+  partialYear,
+  unit = "entries added",
+}: {
+  data: [string, number][];
+  /** A year still in progress, flagged so its shorter bar is not read as a decline. */
+  partialYear?: string;
+  unit?: string;
+}) {
+  const [active, setActive] = useState<number | null>(null);
   const max = Math.max(...data.map(([, v]) => v), 1);
+  const peak = data.findIndex(([, v]) => v === max);
+  const last = data.length - 1;
+
   return (
-    <div className="flex h-40 items-end gap-2">
-      {data.map(([year, count]) => (
-        <div key={year} className="flex flex-1 flex-col items-center gap-2">
-          <span className="font-mono text-[10px] tabular-nums text-muted">{count}</span>
-          <div
-            title={`${year}: ${count} KEV entries added`}
-            className="w-full rounded-t bg-gradient-to-t from-neon-2/30 to-neon transition hover:opacity-80"
-            style={{ height: `${Math.max((count / max) * 100, 2)}%` }}
-          />
-          <span className="font-mono text-[10px] text-muted">{year.slice(2)}</span>
-        </div>
-      ))}
+    <div>
+      <div className="flex items-end gap-0.5" onMouseLeave={() => setActive(null)}>
+        {data.map(([year, count], i) => {
+          const partial = year === partialYear;
+          const showValue = i === peak || i === last || i === active;
+          return (
+            <div
+              key={year}
+              tabIndex={0}
+              aria-label={`${year}${partial ? " (so far)" : ""}: ${count} ${unit}`}
+              onMouseEnter={() => setActive(i)}
+              onFocus={() => setActive(i)}
+              onBlur={() => setActive(null)}
+              className="group flex min-w-0 flex-1 cursor-default flex-col items-center gap-1.5 rounded outline-none focus-visible:ring-1 focus-visible:ring-neon/60"
+            >
+              <span
+                className={`font-mono text-[10px] tabular-nums transition-colors ${
+                  showValue ? (i === active ? "text-ink" : "text-muted") : "text-transparent"
+                }`}
+              >
+                {count}
+              </span>
+              <div className="relative h-60 w-full border-b border-white/10">
+                <div
+                  className={`absolute bottom-0 left-1/2 w-full max-w-6 -translate-x-1/2 rounded-t transition-opacity ${
+                    partial ? "bg-neon/45" : "bg-gradient-to-t from-neon-2/40 to-neon"
+                  } ${active !== null && active !== i ? "opacity-50" : ""}`}
+                  style={{ height: `${Math.max((count / max) * 100, 2)}%` }}
+                />
+              </div>
+              <span className={`font-mono text-[10px] ${i === active ? "text-ink" : "text-muted"}`}>
+                {year.slice(2)}
+                {partial ? "*" : ""}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {partialYear && data.some(([y]) => y === partialYear) && (
+        <p className="mt-2 text-xs text-muted">* {partialYear} is the year to date.</p>
+      )}
+      <table className="sr-only">
+        <caption>KEV {unit} per year</caption>
+        <tbody>
+          {data.map(([year, count]) => (
+            <tr key={year}>
+              <th scope="row">{year}</th>
+              <td>{count}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

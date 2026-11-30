@@ -68,7 +68,7 @@ export default async function KevPage() {
       <section className="mb-8 grid gap-4 lg:grid-cols-3">
         <div className="panel p-5 lg:col-span-2">
           <SectionHeading eyebrow="Trend" title="Entries added per year" />
-          <YearBars data={kevByYear(kev.items)} />
+          <YearBars data={kevByYear(kev.items)} partialYear={String(new Date().getFullYear())} />
         </div>
         <div className="panel p-5">
           <SectionHeading eyebrow="Attack surface" title="Most-exploited vendors" />
