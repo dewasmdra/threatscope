@@ -53,7 +53,15 @@ function parseRss(xml: string, source: string): NewsItem[] {
   return items;
 }
 
-export async function getNews(limit = 24): Promise<FetchResult<NewsItem[]>> {
+export interface FeedStatus {
+  name: string;
+  ok: boolean;
+  error?: string;
+}
+
+export async function getNews(
+  limit = 24,
+): Promise<FetchResult<NewsItem[]> & { feeds: FeedStatus[] }> {
   const results = await Promise.all(FEEDS.map((f) => safeText(f.url, 900)));
 
   // Feeds syndicate each other, so the same link can arrive twice — keep the first.
@@ -65,7 +73,9 @@ export async function getNews(limit = 24): Promise<FetchResult<NewsItem[]>> {
     .slice(0, limit);
 
   const ok = results.some((r) => r.ok);
+  const feeds = FEEDS.map((f, i) => ({ name: f.name, ok: results[i].ok, error: results[i].error }));
   return {
+    feeds,
     data: items,
     ok,
     error: ok ? undefined : "all news feeds unreachable",

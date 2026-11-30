@@ -12,17 +12,14 @@ export const metadata: Metadata = {
 
 export default async function NewsPage() {
   const res = await getNews(40);
-  const sources = [...new Set(res.data.map((n) => n.source))];
 
   return (
     <>
       <header className="rise mb-8">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <SourceStatus label="RSS aggregator" ok={res.ok} error={res.error} />
-          {sources.map((s) => (
-            <span key={s} className="badge sev-none">
-              {s}
-            </span>
+          {res.feeds.map((f) => (
+            <SourceStatus key={f.name} label={f.name} ok={f.ok} error={f.error} />
           ))}
         </div>
         <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">Intel news</h1>
