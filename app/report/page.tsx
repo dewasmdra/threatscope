@@ -3,6 +3,10 @@ import Link from "next/link";
 import { latestCompleteMonth, monthLabel, recentMonths } from "@/lib/report";
 import { SectionHeading } from "@/components/ui";
 
+// The archive list is derived from today's date. Without this the page is prerendered once at
+// build time and the list freezes at the deploy month; re-render hourly so new months appear.
+export const revalidate = 3600;
+
 export const metadata: Metadata = {
   title: "Monthly Reports",
   description: "Month-by-month cybersecurity trend reports built from NVD, CISA KEV and leak-site data.",
