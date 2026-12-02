@@ -1,6 +1,6 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
-import { activeProvider } from "@/lib/ai/providers";
+import { activeProvider, endpointOf } from "@/lib/ai/providers";
 import { getNews } from "@/lib/sources/news";
 import { getKev } from "@/lib/sources/kev";
 import {
@@ -102,12 +102,6 @@ async function generate(endpoint: string, model: string, key: string, locale: Su
   if (!text) throw new Error("empty response");
   return { text, model: res.model };
 }
-
-/**
- * Part of the cache key. The provider id alone is not enough: two openai-compatible gateways
- * serving the same model name are different endpoints, and the label carries the gateway host.
- */
-const endpointOf = (p: { id: string; label: string }) => `${p.id}@${p.label}`;
 
 /** Today's stories keep arriving, so refresh a few times a day... */
 const cachedToday = unstable_cache(generate, ["news-exec-summary-today-v2"], {

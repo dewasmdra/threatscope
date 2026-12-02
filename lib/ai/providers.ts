@@ -212,3 +212,10 @@ export function activeProvider(): ActiveProvider | null {
 
   return { id, label, model, generate };
 }
+
+/**
+ * Identifies the endpoint for cache keys. The provider id alone is not enough: two
+ * openai-compatible gateways serving the same model name are different endpoints, and the label
+ * carries the gateway host.
+ */
+export const endpointOf = (p: { id: string; label: string }) => `${p.id}@${p.label}`;

@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/kev", label: "Exploited (KEV)" },
   { href: "/threat-actors", label: "Threat Actors" },
   { href: "/news", label: "Intel News" },
+  { href: "/infographic", label: "Infographic" },
   { href: "/report", label: "Monthly Report" },
 ];
 
